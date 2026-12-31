@@ -1,0 +1,72 @@
+[
+  {
+    "strategy": "S0",
+    "tp": 5620,
+    "missed": 0,
+    "rework": 18380,
+    "review": 0,
+    "deferred": 0,
+    "precision": 0.2342,
+    "recall": 1.0
+  },
+  {
+    "strategy": "S1",
+    "tp": 5105,
+    "missed": 515,
+    "rework": 12060,
+    "review": 0,
+    "deferred": 0,
+    "precision": 0.2974,
+    "recall": 0.9084
+  },
+  {
+    "strategy": "S2",
+    "tp": 4685,
+    "missed": 0,
+    "rework": 7940,
+    "review": 2180,
+    "deferred": 935,
+    "precision": 0.3711,
+    "recall": 0.8336
+  },
+  {
+    "strategy": "S3",
+    "tp": 4505,
+    "missed": 368,
+    "rework": 10,
+    "review": 2935,
+    "deferred": 747,
+    "precision": 0.9978,
+    "recall": 0.8016
+  },
+  {
+    "strategy": "S4",
+    "tp": 3761,
+    "missed": 2,
+    "rework": 7,
+    "review": 5218,
+    "deferred": 1857,
+    "precision": 0.9981,
+    "recall": 0.6692
+  },
+  {
+    "strategy": "S4-no-verifier",
+    "tp": 3761,
+    "missed": 307,
+    "rework": 7,
+    "review": 3748,
+    "deferred": 1552,
+    "precision": 0.9981,
+    "recall": 0.6692
+  },
+  {
+    "strategy": "S4-no-fields",
+    "tp": 4505,
+    "missed": 3,
+    "rework": 10,
+    "review": 4530,
+    "deferred": 1112,
+    "precision": 0.9978,
+    "recall": 0.8016
+  }
+]

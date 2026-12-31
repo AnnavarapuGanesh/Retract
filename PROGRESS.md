@@ -23,3 +23,4 @@ UI - ten views implemented. Strict build, ESLint, Vitest and browser checks pass
 Security - separate enrollment tokens, migration jobs and runtime roles. Verified initial probe under restricted roles. Next - reviewer gate, cross-session and CSRF regression.
 Security gate - signed probe, reviewer role, decline, session isolation, CSRF, schema and browser regressions passed. npm audit and pip-audit clean. Next - impact experiments and ablations.
 Experiment implementation frozen for first held-out run. Development fixtures passed. Hidden oracle, attack, independent support, distractor and instability tests. Next - held-out results.
+Experiments - raw, table, chart and replay report generated twice with identical hashes. 17 tests passed via compose run, 100 percent branch coverage protocol, delivery and impact. Next - hardening, load, backup, documentation and local release.
