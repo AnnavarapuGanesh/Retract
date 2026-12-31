@@ -26,7 +26,10 @@ with psycopg.connect(url) as db:
     db.execute("""
         REVOKE CREATE ON SCHEMA public FROM PUBLIC;
         GRANT USAGE ON SCHEMA public TO agent;
-        GRANT SELECT, INSERT ON inbox, audit, memory, reservations TO agent;
+        REVOKE INSERT ON audit FROM agent;
+        GRANT SELECT ON audit TO agent;
+        GRANT EXECUTE ON FUNCTION public.append_event(text) TO agent;
+        GRANT SELECT, INSERT ON inbox, memory, reservations TO agent;
         GRANT SELECT, INSERT, UPDATE ON recovery, receipts, outbox,
             checkpoints, checkpoint_blobs, checkpoint_writes TO agent;
         GRANT SELECT ON checkpoint_migrations TO agent;

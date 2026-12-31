@@ -20,7 +20,12 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 sessions: dict[str, dict] = {}
 starts: deque[float] = deque()
 lock = Lock()
-client = httpx.Client(timeout=25, trust_env=False, follow_redirects=False)
+client = httpx.Client(
+    timeout=25,
+    trust_env=False,
+    follow_redirects=False,
+    limits=httpx.Limits(max_keepalive_connections=72, keepalive_expiry=2),
+)
 pool = ThreadPoolExecutor(12)
 orgs = ["supplier", "plant", "logistics"]
 
@@ -113,11 +118,29 @@ def peer(org, path, body=None):
     url = f"http://{org}:8000/synthetic/{path}"
     scope = "reviewer" if path.endswith("/review") else org
     headers = {"Authorization": "Bearer " + (Path("/control") / scope).read_text()}
-    response = (
-        client.get(url, headers=headers)
-        if body is None
-        else client.post(url, json=body, headers=headers)
-    )
+    try:
+        response = (
+            client.get(url, headers=headers)
+            if body is None
+            else client.post(url, json=body, headers=headers)
+        )
+    except httpx.TransportError:
+        # Reads and receipt refreshes have no external effects. Never repeat issuance.
+        if body is None:
+            response = client.get(url, headers=headers)
+        elif path.endswith("/refresh"):
+            response = client.post(url, json=body, headers=headers)
+        elif path.endswith("/review"):
+            current = peer(org, path.split("/")[0])
+            expected = "issued" if body["allow"] else "declined"
+            if (
+                current["plan"] == body["plan"]
+                and current["state"]["credit"] == expected
+            ):
+                return current
+            raise
+        else:
+            raise
     response.raise_for_status()
     return response.json()
 
@@ -189,6 +212,7 @@ def command(request: Request, cmd: Command):
             update(s)
         return snapshot(s)
     except httpx.HTTPError as err:
+        print({"action": cmd.action, "error": type(err).__name__}, flush=True)
         raise HTTPException(503, "Peer unavailable or review expired") from err
     finally:
         s["guard"].release()

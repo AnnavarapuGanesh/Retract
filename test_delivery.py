@@ -79,3 +79,13 @@ def test_collision_and_success():
         assert claim(db, 100) is None
         # Keep the shared disposable database independent of test order.
         db.rollback()
+
+
+def test_database_audit_matches_python():
+    from delivery import audit
+
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as db:
+        audit(db, {"text": 'degree ° "quote" \\ /', "items": [None, True, 1]})
+        assert intact(db.execute(text("SELECT * FROM audit ORDER BY seq")).all())
+        db.rollback()

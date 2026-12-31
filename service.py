@@ -32,7 +32,9 @@ from workflow import replay
 
 org = TypeAdapter(Org).validate_python(os.environ["ORG"])
 engine = create_engine(
-    f"postgresql+psycopg://agent:{Path('/identity/password').read_text()}@{org}-db/postgres"
+    f"postgresql+psycopg://agent:{Path('/identity/password').read_text()}@{org}-db/postgres",
+    pool_size=6,
+    max_overflow=0,
 )
 token = Path("/identity/token").read_text()
 trace.set_tracer_provider(TracerProvider())
@@ -92,7 +94,9 @@ def discovery():
     return card(org)
 
 
-transport = httpx.Client(trust_env=False, timeout=8)
+transport = httpx.Client(
+    trust_env=False, timeout=8, limits=httpx.Limits(keepalive_expiry=2)
+)
 
 
 def send(route, target):
@@ -181,10 +185,10 @@ def incoming(data: dict, request: Request, response: Response):
     result_state = evaluate(route.notice)
     with engine.begin() as db:
         local = recover(db, route.notice, org, result_state)
-    if fresh:
+    if fresh and org != "logistics":
         deliver(case=route.notice.case)
     n = route.notice
-    statuses = summary(n)
+    statuses = {} if org == "logistics" else summary(n)
     if not fresh and org == "plant" and statuses.get("logistics") == "needs_human":
         refresh(n.case)
         statuses = summary(n)

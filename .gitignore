@@ -15,3 +15,6 @@ web/reports/
 .terraform/
 .ruff_cache/
 .mypy_cache/
+*.dump
+*.tfvars
+*.tfplan
