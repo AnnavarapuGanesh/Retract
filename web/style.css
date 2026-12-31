@@ -1,0 +1,49 @@
+@import "tailwindcss";
+@font-face{font-family:Inter;src:url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");font-display:swap;font-weight:100 900}
+@font-face{font-family:Fraunces;src:url("@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2");font-display:swap;font-weight:100 900}
+:root{color-scheme:dark;--gold:#f4ce8a;--muted:#c2c2da;--edge:#ffffff20;--lilac:#c7affe;background:#0c0f21;color:#fff9ee;font:16px Inter,sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 78% 36%,#281a5166,transparent 54%),linear-gradient(127deg,#10162b,#0b0d20 75%)}
+.wrap{width:min(90%,1460px);margin:auto;padding-bottom:28px}
+header,.summary,.scrub{display:flex;justify-content:space-between;align-items:center;gap:14px}
+header{padding:24px 0;border-bottom:1px solid var(--edge)}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #ffffff30;border-radius:10px;background:#ffffff07;padding:12px 18px;font:600 14px Inter;cursor:pointer;color:inherit;min-height:44px;transition:.2s}
+button:hover{background:#ffffff18;border-color:var(--lilac)}button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.brand{font:500 31px Fraunces;border:0;background:none;letter-spacing:-1.2px;padding:0}
+.brand svg,article>svg{color:var(--gold)}
+.badge{color:var(--gold);padding:7px 13px;border-radius:18px;border:1px solid #f3c67f45;background:#f3c67f0b;font-size:13px;font-weight:550;white-space:nowrap}
+.hero{display:grid;grid-template-columns:1.12fr 1fr;align-items:center;min-height:min(68vh,780px);padding:3vh 0}
+.signal{width:100%;filter:drop-shadow(0 0 36px #7545d339)}
+.eyebrow,small{display:block;font-size:12px;letter-spacing:2px;color:var(--gold);font-weight:650;text-transform:uppercase}
+.eyebrow{display:flex;align-items:center;gap:12px}.eyebrow:before{content:"";width:30px;height:1px;background:currentColor}
+h1,h2{font-family:Fraunces,serif;font-weight:440;line-height:1.08;letter-spacing:-.045em;margin:20px 0}
+h1{font-size:clamp(38px,4vw,66px)}.hero h1{font-size:clamp(52px,6.5vw,106px);letter-spacing:-.056em}
+h2{font-size:clamp(23px,2.1vw,36px);letter-spacing:-.03em;margin:12px 0}
+em{font-style:normal;color:var(--lilac)}
+p,footer{color:var(--muted);line-height:1.65;margin:14px 0 22px}.hero p{font-size:clamp(17px,1.4vw,22px);max-width:490px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 12px}
+.primary{background:#d2baff;color:#1c1236;border-color:#dccaff;box-shadow:0 6px 28px #855ada26}.primary:hover{background:#ecddff}
+.hero button{padding:16px 22px;font-size:16px}
+.strip,.cards{display:grid;grid-template-columns:repeat(3,1fr)}
+.strip,.panel,.summary{background:linear-gradient(120deg,#242944a6,#171731aa);border:1px solid var(--edge);border-radius:18px;backdrop-filter:blur(14px)}
+.strip article{display:flex;align-items:center;gap:18px;padding:28px 2vw}.strip article+article{border-left:1px solid var(--edge)}
+.strip svg{height:30px;width:30px}.strip strong{display:block;margin-top:8px;font-size:clamp(15px,1.2vw,20px);font-weight:500}
+footer{text-align:center;font-size:13px;margin:24px 0 0}
+.workspace{display:grid;grid-template-columns:200px 1fr;gap:4vw;margin-top:44px}
+nav{display:flex;flex-direction:column;gap:6px}nav button{justify-content:flex-start;background:none;border-color:transparent;color:var(--muted);padding:12px}
+nav [aria-current]{background:#9d79fb22;border-color:#9d79fb44;color:#ede1ff}
+.content{min-width:0}.panel,.summary{padding:clamp(16px,2vw,30px);margin:14px 0}.summary{flex-wrap:wrap}
+.panel h2{margin-bottom:6px}.cards{gap:14px}.cards p{margin-bottom:0}
+li{display:flex;gap:14px;align-items:center;padding:17px 0;border-bottom:1px solid var(--edge);line-height:1.5}li button{flex-shrink:0}
+pre,code{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 monospace;color:var(--lilac)}
+summary{cursor:pointer;padding:16px 0;border-top:1px solid var(--edge);text-transform:capitalize}
+.canvas{height:390px}.canvas .react-flow__node-default{background:#191936;border:1px solid #59567b;color:#e0daeb;width:182px;text-align:left;border-radius:14px;padding:14px}
+.canvas .engaged{border-color:var(--lilac);box-shadow:0 0 24px #a783ff35}
+.canvas small{margin:10px 0;letter-spacing:1px}.canvas strong{font-size:14px}
+.scrub{margin:14px 0}.scrub input{min-width:10px;flex:1;accent-color:var(--lilac)}
+.scroll{overflow:auto}table{width:100%;text-align:left}td,th{padding:12px;border-bottom:1px solid var(--edge)}
+.message{padding:12px;background:#27244a;border-radius:8px;color:white}
+@media(max-width:960px){.workspace{display:block;margin-top:16px}nav{flex-direction:row;flex-wrap:wrap;margin:0 0 28px}nav button{font-size:13px;padding:9px}.strip article{gap:10px}.strip small{letter-spacing:1px}.hero{min-height:490px}.hero h1{font-size:6.6vw}.cards{grid-template-columns:1fr}.cards article{margin:0}}
+@media(max-width:700px){.hero{display:flex;flex-direction:column;align-items:start;padding:42px 0 10px}.hero h1{font-size:clamp(40px,10.8vw,66px)}.signal{width:80%;max-width:320px;margin:auto}.strip{grid-template-columns:1fr}.strip article{padding:20px}.strip article+article{border-left:none;border-top:1px solid var(--edge)}.brand{font-size:23px;gap:4px}.brand svg{width:24px}header{padding:15px 0;gap:3px}header button,.hero button{padding:10px;font-size:13px}header .badge{font-size:11px;padding:6px}.hero p{font-size:16px}.hero .actions{gap:8px}header .flex{gap:6px}header button:not(.brand) svg{display:none}li{flex-wrap:wrap}nav{display:grid;grid-template-columns:1fr 1fr;gap:2px}nav button{padding:7px;gap:5px;font-size:12px}.panel{padding:13px}small{letter-spacing:1px}.workspace h1{font-size:35px}.scrub button{padding:8px}.canvas{height:250px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+.canvas .react-flow__controls button{padding:5px;min-width:35px;min-height:35px;background:#262945;color:white;fill:white}.canvas .react-flow__attribution{background:#171b34;color:white}.canvas .react-flow__attribution a{color:white}.canvas .react-flow__node-default small{font-size:13px}.canvas{height:455px}

@@ -19,3 +19,4 @@ Committed the budget ledger and mock-tested hosted planner separately. Paid call
 Replay-only authorised. Paid calls prohibited. Real model verification deferred. Phase 4 - implement recovery and approvals.
 Phase 4 implementation - idempotent local recovery, human plan binding and receipt refresh. Next - verify fault and approval paths.
 Recovery gate - 15 tests passed after correcting synthetic fixture; added unknown-field protection. Probe verified signed closure. Next - UI and session gateway.
+UI - ten views implemented. Strict build, ESLint, Vitest and browser checks passed at four widths. Fixed axe list structure and low-contrast controls. Next - authenticated internal roles and hardening. Lab data follows experiments.
