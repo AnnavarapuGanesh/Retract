@@ -16,3 +16,6 @@ Phase 3 - MCP and agents. Implemented local capability-bound MCP reads, typed re
 Done - implemented default-deny budget ledger and candidate OpenAI Responses adapter from official structured outputs guide. No API key detected. Next - test with synthetic HTTP mock and exercise concurrency.
 Done - integrated replay wire probe and 14 tests passed. One observed input and seven checkpoints in each DB. Hosted adapter contract tested with mock only. Next - hosted provider selection and live smoke validation with reviewed pricing and approved spend, then recovery and approvals. Blockers - no .env provider credential and no approved spend. No public endpoints or cloud resources.
 Committed the budget ledger and mock-tested hosted planner separately. Paid calls remain disabled. Temporary test containers stopped after verification.
+Replay-only authorised. Paid calls prohibited. Real model verification deferred. Phase 4 - implement recovery and approvals.
+Phase 4 implementation - idempotent local recovery, human plan binding and receipt refresh. Next - verify fault and approval paths.
+Recovery gate - 15 tests passed after correcting synthetic fixture; added unknown-field protection. Probe verified signed closure. Next - UI and session gateway.

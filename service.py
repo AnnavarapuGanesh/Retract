@@ -15,6 +15,7 @@ from sqlalchemy import create_engine, text
 from delivery import claim, finish, receive, audit
 from protocol import Artifact, Notice, Route, Receipt, digest, resolved
 from workflow import replay
+from recovery import recover, read, approve
 from wire import card, pack, unpack, HEADERS, EXT
 
 org = os.environ["ORG"]
@@ -110,14 +111,20 @@ def incoming(data: dict, request: Request, response: Response):
     except (InvalidSignature, ValueError, KeyError, IndexError, TypeError, ParseError):
         raise HTTPException(403, "invalid notice") from None
     result_state = replay(engine, route.notice.case, org, route.notice.replacement)
+    with engine.begin() as db:
+        local = recover(db, route.notice, org, result_state)
     if fresh:
         deliver()
     n = route.notice
     statuses = summary(n)
-    # Until business verification is available, never clear a case automatically.
+    if not fresh and org == "plant" and statuses.get("logistics") == "needs_human":
+        refresh(n.case)
+        statuses = summary(n)
     status = "unreachable" if "unreachable" in statuses.values() else "needs_human"
+    if resolved(local["outcome"], [] if org == "logistics" else children[org], statuses):
+        status = local["outcome"]
     result = Receipt(case=n.case, artifact=n.artifact, responder=org, recipient=peer,
-                     revision=1 if status == "unreachable" else 2, status=status, evidence=digest([n.case, org, statuses, result_state["verified"]])).sign(key)
+                     revision=1 if status == "unreachable" else (2 if status == "needs_human" else 3), status=status, evidence=digest([n.case, org, statuses, result_state["verified"]])).sign(key)
     response.headers.update(HEADERS)
     return pack(result, True)
 
@@ -129,13 +136,14 @@ def start():
     now = int(time.time())
     n = Notice(**subject.model_dump(), case=digest(uuid4().hex), reason="temperature correction",
                replacement=digest({"maxC": 85}), created=now, expires=now+600).sign(key)
-    replay(engine, n.case, org, n.replacement)
+    original = replay(engine, n.case, org, n.replacement)
     route = Route(notice=n, path=()).forward("plant", key)
     with engine.begin() as db:
         args = dict(i=org, c=n.case, h=digest(n.model_dump()), b=route.model_dump_json(), t=now)
         db.execute(text("INSERT INTO inbox VALUES (:i,:c,:h)"), args)
         db.execute(text("""INSERT INTO outbox(issuer,cid,recipient,body,due)
                         VALUES (:i,:c,'plant',:b,:t)"""), args)
+        recover(db, n, org, original)
         audit(db, {"issued": n.case})
     deliver()
     statuses = summary(n)
@@ -143,3 +151,49 @@ def start():
             "resolved": resolved("recomputed", children[org], statuses)}
 
 
+
+
+def refresh(case):
+    with engine.begin() as db:
+        body = db.scalar(text("SELECT body FROM outbox WHERE cid=:c"),dict(c=case))
+    if not body:
+        return
+    route = Route.model_validate_json(body)
+    target = route.path[-1].recipient
+    receipt = send(route, target)
+    with engine.begin() as db:
+        old = db.scalar(text("SELECT body FROM receipts WHERE cid=:c AND responder=:r FOR UPDATE"),
+                        dict(c=case,r=target))
+        if old and Receipt.model_validate_json(old).revision < receipt.revision:
+            db.execute(text("UPDATE receipts SET body=:b WHERE cid=:c AND responder=:r"),
+                       dict(b=receipt.model_dump_json(),c=case,r=target))
+            audit(db, {"case":case,"receipt":digest(receipt.model_dump())})
+
+
+@app.get("/synthetic/{case}")
+def inspect_case(case: str):
+    import json
+    with engine.begin() as db:
+        row = read(db, case)
+        row["events"] = [json.loads(item) for item in db.scalars(text(
+            "SELECT body FROM audit WHERE body::json->>'case'=:c ORDER BY seq"),dict(c=case))]
+        row["receipts"] = [json.loads(item) for item in db.scalars(text(
+            "SELECT body FROM receipts WHERE cid=:c"),dict(c=case))]
+    return row
+
+
+@app.post("/synthetic/{case}/review")
+def review_case(case: str, data: dict):
+    if org != "logistics":
+        raise HTTPException(403)
+    try:
+        with engine.begin() as db:
+            return approve(db,case,data["plan"],data["allow"],data["role"])
+    except (KeyError, ValueError, PermissionError):
+        raise HTTPException(409, "review refused") from None
+
+
+@app.post("/synthetic/{case}/refresh")
+def refresh_case(case: str):
+    refresh(case)
+    return inspect_case(case)
