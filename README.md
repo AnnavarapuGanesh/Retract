@@ -1,24 +1,52 @@
 # Retract
-Research prototype for recalling AI outputs across organisational boundaries. Currently under development. The runnable target below exercises the protocol core only.
 
-## Local protocol gate
-With Docker Compose and a Linux container engine, run from the repository root in a fresh checkout.
+Retract asks which decisions need repair when an AI output is withdrawn. The local demo exchanges signed notices and receipts across a supplier, manufacturer and logistics provider. Each owns a PostgreSQL 16 database, signing key, policy and checkpoint history.
 
-    docker compose -p retract-core -f compose.test.yaml up --build --exit-code-from test
+## Start the replay
 
-The test stack creates a private PostgreSQL 16 instance with disposable data in tmpfs. No API key or cloud account is needed. Stop and remove the test stack with:
+Windows prerequisites are Docker Desktop with its Linux engine running, Node 24 with npm and PowerShell 7. The first build needs internet access for pinned packages and images. From the repository root run:
 
+    pwsh -File .\run.ps1
+
+Open [the local console](http://localhost:8787/). Use localhost exactly. The browser receives an isolated operator session automatically. The local Logistics reviewer code is **review-85**. No GitHub, AWS or paid provider sign-in is required. The sample reviewer credential is deliberately shared across private synthetic sessions. Never expose this build to the internet.
+
+Choose **Start recall**, inspect both branches and select **View approval**. Enter the reviewer code and choose **Approve credit**. Check the command centre and signed evidence. Reset to try declining instead. Finish a decision within ten minutes. Reset starts a new isolated case and retains the original audit. There is no real order, shipment, email, payment or hosted inference.
+
+On Linux with Node and Docker Compose v2 supporting include:
+
+    (cd web && npm ci && npm run build) && docker compose -p retract up -d --build console
+
+Stop with `docker compose -p retract down`. This retains data and signing material. The demo starts in replay mode unconditionally. Never store credentials in .env.example. Real model verification remains deferred.
+
+## Reproduce and verify
+
+Backend dependencies are pinned in pyproject.toml and uv.lock. The container installs the hash-checked requirements.txt export. Refresh it after dependency edits with `uv export --locked --no-emit-project --output-file requirements.txt`. The browser client uses web/package-lock.json.
+
+    docker compose -p retract-core -f compose.test.yaml run --build --rm test
     docker compose -p retract-core -f compose.test.yaml down
+    docker run --rm retract-core-test ruff check .
+    docker run --rm retract-core-test mypy --check-untyped-defs --explicit-package-bases .
+    docker compose -p retract run --no-deps --rm probe
 
-Use uv 0.13.8 to refresh the hash-checked Linux dependency export after changing the lock.
+The core test stack is disposable. Stop it between runs so tests see a fresh database. With Chrome installed, run from web after startup:
 
-    uv export --locked --no-emit-project --output-file requirements.txt
+    npm test
+    npm run lint
+    node security.mjs
+    node check.mjs
 
-See [progress](PROGRESS.md), [design](docs/ARCHITECTURE.md) and [release criteria](docs/ACCEPTANCE.md).
+Playwright captures local screenshots under web/reports. Generate the results table, raw CSV and SVG chart from the repository root with Python 3.12 in one command:
 
-## Internal A2A test
+    python experiments.py
 
-    docker compose -p retract-wire -f compose.wire.yaml run --build --rm probe
-    docker compose -p retract-wire -f compose.wire.yaml down
+Refresh the web build after changing generated data. See [verification evidence](docs/TEST_REPORT.md) for load testing and known limits.
 
-Private test networks only. Keys persist in project volumes. Databases are disposable. The local test entry point is unauthenticated and must not be published.
+## Project guide
+
+- [Three-minute walkthrough and interview trade-offs](docs/DEMO.md)
+- [Research findings](docs/RESEARCH_REPORT.md) and [prior work](docs/RELATED_WORK.md)
+- [Product](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), [wire contract](docs/PROTOCOL.md) and [design decisions](docs/DECISIONS.md)
+- [Threat model](docs/THREAT_MODEL.md), [evaluation design](docs/EVALUATION_PLAN.md) and [acceptance gates](docs/ACCEPTANCE.md)
+- [Operations and restore drill](docs/RUNBOOK.md) and [proposed AWS plan](docs/DEPLOYMENT.md)
+
+Deployment is paused. There is no public endpoint.
