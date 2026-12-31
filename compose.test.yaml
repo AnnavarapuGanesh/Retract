@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_PASSWORD: disposable
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 2s
+      retries: 20
+  test:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:disposable@db/postgres
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh","-ec","python -m alembic upgrade head && python -m coverage run --branch -m pytest -q && python -m coverage report -m protocol.py delivery.py"]
