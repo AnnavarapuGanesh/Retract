@@ -19,6 +19,7 @@ function Signal(){
 }
 function App(){
  const [s,set]=useState<Session>(),[page,go]=useState(-1),[busy,wait]=useState(false),[error,fail]=useState(""),[step,seek]=useState(5),[playing,play]=useState(false)
+ const [pin,enter]=useState("")
  const i=s?.incident,pending=i?.rows[2].state.credit==="pending"
  useEffect(()=>{fetch("/api/session").then(r=>{if(!r.ok)throw Error();return r.json()}).then(set).catch(()=>fail("Console offline. Reload to reconnect."))},[])
  useEffect(()=>{if(playing){const t=setTimeout(()=>{if(step<5)seek(step+1);else play(false)},780);return()=>clearTimeout(t)}},[step,playing])
@@ -28,9 +29,9 @@ function App(){
   if(!s||busy)return
   wait(true);fail("")
   try{
-   const r=await fetch("/api/command",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":s.csrf},body:JSON.stringify({action,attack,plan:i?.rows[2].plan??""})})
-   if(!r.ok)throw Error(r.status===429?"Too many requests. Wait one minute.":r.status===409?"This action is no longer available. Refresh the case.":"Could not complete the request. Check service availability or reset an expired case.")
-   set(await r.json())
+   const r=await fetch("/api/command",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":s.csrf},body:JSON.stringify({action,attack,passcode:["approve","decline"].includes(action)?pin:"",plan:i?.rows[2].plan??""})})
+   if(!r.ok)throw Error(r.status===403?"Check the demo reviewer passcode.":r.status===429?"Too many requests. Wait one minute.":r.status===409?"This action is no longer available. Refresh the case.":"Could not complete the request. Check service availability or reset an expired case.")
+   set(await r.json());enter("")
    if(action==="start"){open(1);animate()}
    if(action==="reset")open(-1)
   }catch(e){fail(e instanceof Error?e.message:"Connection failed")}finally{wait(false)}
@@ -51,10 +52,9 @@ function App(){
  {page===1&&<div className="panel"><Network incident={i} step={step}/>{scrub}<button className="primary" onClick={()=>open(4)}>View approval <ArrowRight size={16}/></button></div>}
  {page===2&&<div className="panel">{scrub}<ol>{["Supplier revises the limit","Thermal check falls below threshold","Manufacturer cancels the draft and retains the other order","Logistics confirms dispatch","Credit "+i.rows[2].state.credit].map((x,j)=><li key={x}>{j<step?"✓":"○"} {x}</li>)}</ol></div>}
  {page===3&&i.rows.map((r,j)=><article className="panel" key={j}><h2>{names[j]}</h2><p>{r.outcome.replace("_"," ")}</p><details><summary>Local evidence</summary><pre>{JSON.stringify(r.state,null,2)}</pre></details>{r.receipts.map(a=><details key={a.signature}><summary>Signed receipt · {a.status}</summary><pre>{JSON.stringify(a,null,2)}</pre></details>)}</article>)}
- {page===4&&<div className="panel"><small>LOGISTICS · DEMO REVIEWER</small><h2>{pending?"Issue a synthetic credit?":"Credit "+i.rows[2].state.credit}</h2><p>Dispatch is irreversible. This approval records a credit in the simulation only. Declining leaves the case open.</p><code>Plan {i.rows[2].plan.slice(0,16)}</code><div className="actions">{pending?<><button className="primary" disabled={busy} onClick={()=>act("approve")}>Approve credit</button><button disabled={busy} onClick={()=>act("decline")}>Decline</button></>:<button onClick={()=>open(0)}>View outcome</button>}</div></div>}
+ {page===4&&<div className="panel"><small>LOGISTICS · DEMO REVIEWER</small><h2>{pending?"Issue a synthetic credit?":"Credit "+i.rows[2].state.credit}</h2><p>Dispatch is irreversible. This approval records a credit in the simulation only. Declining leaves the case open.</p><code>Plan {i.rows[2].plan.slice(0,16)}</code>{pending&&<label className="block my-5">Reviewer passcode<input className="border rounded p-2 mx-2 max-w-full" type="password" autoComplete="off" value={pin} onChange={e=>enter(e.target.value)}/><span className="block mt-2 text-sm">Local demo login · review-85</span></label>}<div className="actions">{pending?<><button className="primary" disabled={busy} onClick={()=>act("approve")}>Approve credit</button><button disabled={busy} onClick={()=>act("decline")}>Decline</button></>:<button onClick={()=>open(0)}>View outcome</button>}</div></div>}
  {page===6&&<div className="panel"><h2>Challenge the notice</h2><p>Send a synthetic mutation or a duplicate to the manufacturer. An acknowledged duplicate must produce no new action.</p><div className="actions">{["forged","replayed","injected"].map(a=><button disabled={busy} key={a} onClick={()=>act("attack",a)}>Test {a}</button>)}</div><ul>{s?.attacks.map((a,j)=><li key={j}>{a.kind} · HTTP {a.code} · {a.blocked?"Blocked":"Investigate"}</li>)}</ul></div>}
  {page===7&&<div className="panel"><p>Local events grouped by organisation · {i.events.length} records</p><code>View digest {i.commitment}</code>{i.events.map((row,j)=><details key={j}><summary>{row.org} · {eventName(row.event)}</summary><pre>{JSON.stringify(row.event,null,2)}</pre></details>)}</div>}</>}
  </Suspense></motion.section></div></main>
 }
 createRoot(document.getElementById("root")!).render(<MotionConfig reducedMotion="user"><App/></MotionConfig>)
-

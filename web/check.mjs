@@ -28,6 +28,7 @@ for(const width of [1280,360,768,1920]){
  await check("graph")
  await click("View approval")
  await check("approve")
+ await page.getByLabel(/Reviewer passcode/).fill("review-85")
  await click("Approve credit")
  await page.getByText("Resolved",{exact:true}).waitFor()
  await click("View outcome")

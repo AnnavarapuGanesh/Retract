@@ -1,4 +1,9 @@
 """Internal, synthetic A2A vertical slice."""
+import secrets
+import json
+from fastapi.responses import JSONResponse
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
 import logging
 from contextlib import asynccontextmanager
 from threading import Event, Thread
@@ -19,7 +24,10 @@ from recovery import recover, read, approve
 from wire import card, pack, unpack, HEADERS, EXT
 
 org = os.environ["ORG"]
-engine = create_engine(os.environ["DATABASE_URL"])
+engine = create_engine(f"postgresql+psycopg://agent:{Path('/identity/password').read_text()}@{org}-db/postgres")
+token = Path("/identity/token").read_text()
+trace.set_tracer_provider(TracerProvider())
+tracer = trace.get_tracer("retract")
 key = Ed25519PrivateKey.from_private_bytes(Path("/identity/private").read_bytes())
 keys = {p.name: Ed25519PublicKey.from_public_bytes(p.read_bytes()) for p in Path("/public").iterdir()}
 subject = Artifact(issuer="supplier", artifact=digest({"maxC": 125}))
@@ -219,3 +227,18 @@ def simulate(case: str, data: dict):
     return dict(kind=kind,code=r.status_code,blocked=r.status_code==403 or
                 (kind=="replayed" and r.headers.get("x-retract-duplicate")=="true"))
 
+@app.middleware("http")
+async def guard(request, call_next):
+    required = Path("/identity/reviewer").read_text() if org=="logistics" and request.url.path.endswith("/review") else token
+    if request.url.path.startswith("/synthetic") and not secrets.compare_digest(
+            request.headers.get("authorization",""), "Bearer "+required):
+        return JSONResponse({},403)
+    if request.method=="POST" and (not request.headers.get("content-length","").isdigit()
+                                   or int(request.headers["content-length"])>32768):
+        return JSONResponse({},413)
+    with tracer.start_as_current_span("recall.http") as span:
+        response = await call_next(request)
+        if request.method=="POST":
+            print(json.dumps(dict(org=org,status=response.status_code,
+                trace_id=format(span.get_span_context().trace_id,"032x"))),flush=True)
+        return response

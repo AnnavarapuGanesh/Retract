@@ -1,8 +1,9 @@
 x-db: &db
   image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
-  tmpfs: [/var/lib/postgresql/data]
+  depends_on:
+    enrol: {condition: service_completed_successfully}
   environment:
-    POSTGRES_PASSWORD: temporary
+    POSTGRES_PASSWORD_FILE: /admin/password
   healthcheck:
     test: ["CMD-SHELL","pg_isready -U postgres -h 127.0.0.1"]
     interval: 2s
@@ -10,7 +11,7 @@ x-db: &db
 x-agent: &agent
   image: retract-wire:local
   pull_policy: never
-  command: ["sh","-ec","python -m alembic upgrade head && python -m uvicorn service:app --host 0.0.0.0"]
+  command: python -m uvicorn service:app --host 0.0.0.0
   healthcheck:
     test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/.well-known/agent-card.json')"]
     interval: 3s
@@ -20,47 +21,70 @@ services:
     image: retract-wire:local
     build: .
     command: python enrol.py
-    volumes: [supplier-key:/keys/supplier, plant-key:/keys/plant, logistics-key:/keys/logistics, public:/public]
+    volumes: [supplier-key:/keys/supplier, plant-key:/keys/plant, logistics-key:/keys/logistics, public:/public, control:/control, supplier-admin:/admin/supplier, plant-admin:/admin/plant, logistics-admin:/admin/logistics]
   supplier-db:
     <<: *db
+    volumes: [supplier-admin:/admin:ro, supplier-data:/var/lib/postgresql/data]
     networks: [supplier-private]
+  supplier-migration:
+    image: retract-wire:local
+    pull_policy: never
+    environment: {ORG: supplier}
+    command: python bootstrap.py
+    volumes: [supplier-admin:/admin:ro, supplier-key:/identity:ro]
+    networks: [supplier-private]
+    depends_on:
+      supplier-db: {condition: service_healthy}
   supplier:
     <<: *agent
     depends_on:
-      enrol: {condition: service_completed_successfully}
-      supplier-db: {condition: service_healthy}
-    environment:
-      ORG: supplier
-      DATABASE_URL: postgresql+psycopg://postgres:temporary@supplier-db/postgres
+      supplier-migration: {condition: service_completed_successfully}
+    environment: {ORG: supplier}
     volumes: [supplier-key:/identity:ro, public:/public:ro]
     networks: [supplier-private, peers]
   plant-db:
     <<: *db
+    volumes: [plant-admin:/admin:ro, plant-data:/var/lib/postgresql/data]
     networks: [plant-private]
+  plant-migration:
+    image: retract-wire:local
+    pull_policy: never
+    environment: {ORG: plant}
+    command: python bootstrap.py
+    volumes: [plant-admin:/admin:ro, plant-key:/identity:ro]
+    networks: [plant-private]
+    depends_on:
+      plant-db: {condition: service_healthy}
   plant:
     <<: *agent
     depends_on:
-      enrol: {condition: service_completed_successfully}
-      plant-db: {condition: service_healthy}
-    environment:
-      ORG: plant
-      DATABASE_URL: postgresql+psycopg://postgres:temporary@plant-db/postgres
+      plant-migration: {condition: service_completed_successfully}
+    environment: {ORG: plant}
     volumes: [plant-key:/identity:ro, public:/public:ro]
     networks: [plant-private, peers]
   logistics-db:
     <<: *db
+    volumes: [logistics-admin:/admin:ro, logistics-data:/var/lib/postgresql/data]
     networks: [logistics-private]
+  logistics-migration:
+    image: retract-wire:local
+    pull_policy: never
+    environment: {ORG: logistics}
+    command: python bootstrap.py
+    volumes: [logistics-admin:/admin:ro, logistics-key:/identity:ro]
+    networks: [logistics-private]
+    depends_on:
+      logistics-db: {condition: service_healthy}
   logistics:
     <<: *agent
     depends_on:
-      enrol: {condition: service_completed_successfully}
-      logistics-db: {condition: service_healthy}
-    environment:
-      ORG: logistics
-      DATABASE_URL: postgresql+psycopg://postgres:temporary@logistics-db/postgres
+      logistics-migration: {condition: service_completed_successfully}
+    environment: {ORG: logistics}
     volumes: [logistics-key:/identity:ro, public:/public:ro]
     networks: [logistics-private, peers]
   probe:
+    profiles: [verification]
+    volumes: [control:/control:ro]
     image: retract-wire:local
     pull_policy: never
     networks: [peers]
@@ -79,3 +103,10 @@ volumes:
   supplier-key:
   plant-key:
   logistics-key:
+  control:
+  supplier-admin:
+  supplier-data:
+  plant-admin:
+  plant-data:
+  logistics-admin:
+  logistics-data:

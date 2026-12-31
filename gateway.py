@@ -1,4 +1,5 @@
 """Loopback replay gateway. Only fixed peer endpoints can be called."""
+from pathlib import Path
 import time
 import secrets
 from collections import deque
@@ -25,13 +26,14 @@ class Command(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     action: Literal["start","approve","decline","reset","attack","refresh"]
     plan: str = ""
+    passcode: str = ""
     attack: Literal["forged","replayed","injected"] = "forged"
 
 
 @app.middleware("http")
 async def protect(request, call_next):
     host = request.headers.get("host","")
-    if host not in ("localhost:8787","127.0.0.1:8787"):
+    if host not in ("localhost:8787",):
         return JSONResponse({},403)
     if request.method != "GET" and (request.headers.get("origin") != "http://"+host or
             request.headers.get("content-type") != "application/json" or
@@ -76,13 +78,15 @@ def get_session(request: Request):
     sid,s = session(request)
     response = JSONResponse(snapshot(s))
     response.set_cookie("retract",sid,httponly=True,samesite="strict",max_age=3600,
-                        secure=request.url.hostname=="localhost")
+                        secure=True)
     return response
 
 
 def peer(org,path,body=None):
     url = f"http://{org}:8000/synthetic/{path}"
-    response = client.get(url) if body is None else client.post(url,json=body)
+    scope = "reviewer" if path.endswith("/review") else org
+    headers={"Authorization":"Bearer "+(Path("/control")/scope).read_text()}
+    response = client.get(url,headers=headers) if body is None else client.post(url,json=body,headers=headers)
     response.raise_for_status()
     return response.json()
 
@@ -125,6 +129,8 @@ def command(request: Request, cmd: Command):
             s["attacks"] = [result]+s["attacks"][:9]
         else:
             if cmd.action in ("approve","decline"):
+                if not secrets.compare_digest(cmd.passcode.encode(),b"review-85"):
+                    raise HTTPException(403,"Reviewer login required")
                 if not s["snapshot"] or cmd.plan != s["snapshot"]["rows"][2]["plan"]:
                     raise HTTPException(409)
                 peer("logistics",s["case"]+"/review",dict(allow=cmd.action=="approve",

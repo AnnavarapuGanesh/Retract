@@ -119,11 +119,11 @@ def replay(engine, case, org, replacement, planner=None):
     uri = engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
     config = {"configurable": {"thread_id": digest([case, org, replacement])}}
     with PostgresSaver.from_conn_string(uri) as saver:
-        saver.setup()
+        if engine.url.username != "agent":
+            saver.setup()
         flow = graph(engine, saver, planner or Replay())
         prior = flow.get_state(config)
         if prior.values and not prior.next:
             return prior.values
         initial = {"case": case, "org": org, "replacement": replacement}
         return flow.invoke(None if prior.values else initial, config)
-

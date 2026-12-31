@@ -4,7 +4,7 @@ from protocol import digest, canonical
 
 
 def audit(db, event):
-    db.execute(text("LOCK TABLE audit IN SHARE ROW EXCLUSIVE MODE"))
+    db.execute(text("SELECT pg_advisory_xact_lock(71010)"))
     previous = db.scalar(text("SELECT checksum FROM audit ORDER BY seq DESC LIMIT 1")) or "0"*64
     body = canonical(event).decode()
     db.execute(text("INSERT INTO audit(body, previous, checksum) VALUES (:b,:p,:c)"),
@@ -62,4 +62,3 @@ def finish(db, job, now, acknowledged):
         raise ValueError("stale lease")
     audit(db, {"delivery": job.id, "attempt": job.attempts, "state": state})
     return state
-
