@@ -1,0 +1,81 @@
+x-db: &db
+  image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+  tmpfs: [/var/lib/postgresql/data]
+  environment:
+    POSTGRES_PASSWORD: temporary
+  healthcheck:
+    test: ["CMD-SHELL","pg_isready -U postgres -h 127.0.0.1"]
+    interval: 2s
+    retries: 30
+x-agent: &agent
+  image: retract-wire:local
+  pull_policy: never
+  command: ["sh","-ec","python -m alembic upgrade head && python -m uvicorn service:app --host 0.0.0.0"]
+  healthcheck:
+    test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/.well-known/agent-card.json')"]
+    interval: 3s
+    retries: 20
+services:
+  enrol:
+    image: retract-wire:local
+    build: .
+    command: python enrol.py
+    volumes: [supplier-key:/keys/supplier, plant-key:/keys/plant, logistics-key:/keys/logistics, public:/public]
+  supplier-db:
+    <<: *db
+    networks: [supplier-private]
+  supplier:
+    <<: *agent
+    depends_on:
+      enrol: {condition: service_completed_successfully}
+      supplier-db: {condition: service_healthy}
+    environment:
+      ORG: supplier
+      DATABASE_URL: postgresql+psycopg://postgres:temporary@supplier-db/postgres
+    volumes: [supplier-key:/identity:ro, public:/public:ro]
+    networks: [supplier-private, peers]
+  plant-db:
+    <<: *db
+    networks: [plant-private]
+  plant:
+    <<: *agent
+    depends_on:
+      enrol: {condition: service_completed_successfully}
+      plant-db: {condition: service_healthy}
+    environment:
+      ORG: plant
+      DATABASE_URL: postgresql+psycopg://postgres:temporary@plant-db/postgres
+    volumes: [plant-key:/identity:ro, public:/public:ro]
+    networks: [plant-private, peers]
+  logistics-db:
+    <<: *db
+    networks: [logistics-private]
+  logistics:
+    <<: *agent
+    depends_on:
+      enrol: {condition: service_completed_successfully}
+      logistics-db: {condition: service_healthy}
+    environment:
+      ORG: logistics
+      DATABASE_URL: postgresql+psycopg://postgres:temporary@logistics-db/postgres
+    volumes: [logistics-key:/identity:ro, public:/public:ro]
+    networks: [logistics-private, peers]
+  probe:
+    image: retract-wire:local
+    pull_policy: never
+    networks: [peers]
+    command: python probe.py
+    depends_on:
+      supplier: {condition: service_healthy}
+      plant: {condition: service_healthy}
+      logistics: {condition: service_healthy}
+networks:
+  peers: {internal: true}
+  supplier-private: {internal: true}
+  plant-private: {internal: true}
+  logistics-private: {internal: true}
+volumes:
+  public:
+  supplier-key:
+  plant-key:
+  logistics-key:

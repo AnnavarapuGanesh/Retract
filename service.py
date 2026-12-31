@@ -1,0 +1,112 @@
+"""Internal, synthetic A2A vertical slice."""
+import os
+import time
+from pathlib import Path
+from uuid import uuid4
+import httpx
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from fastapi import FastAPI, HTTPException, Request, Response
+from google.protobuf.json_format import ParseError
+from sqlalchemy import create_engine, text
+from delivery import claim, finish, receive, audit
+from protocol import Artifact, Notice, Route, Receipt, digest, resolved
+from wire import card, pack, unpack, HEADERS, EXT
+
+org = os.environ["ORG"]
+engine = create_engine(os.environ["DATABASE_URL"])
+key = Ed25519PrivateKey.from_private_bytes(Path("/identity/private").read_bytes())
+keys = {p.name: Ed25519PublicKey.from_public_bytes(p.read_bytes()) for p in Path("/public").iterdir()}
+subject = Artifact(issuer="supplier", artifact=digest({"maxC": 125}))
+children = {"supplier": ["plant"], "plant": ["logistics"], "logistics": ["supplier"]}
+app = FastAPI(docs_url=None, redoc_url=None)
+
+
+@app.get("/.well-known/agent-card.json")
+def discovery():
+    return card(org)
+
+
+def send(route, target):
+    if target not in children[org]:
+        raise ValueError("policy")
+    response = httpx.post(f"http://{target}:8000/message:send", headers=HEADERS,
+                          json=pack(route), timeout=8, trust_env=False)
+    response.raise_for_status()
+    if response.headers.get("A2A-Extensions") != EXT:
+        raise ValueError("extension unavailable")
+    result = unpack(response.json(), Receipt, True)
+    result.check(route.notice, keys, target, org)
+    return result
+
+
+def deliver():
+    now = int(time.time())
+    with engine.begin() as db:
+        job = claim(db, now)
+    if job is None:
+        return
+    try:
+        receipt = send(Route.model_validate_json(job.body), job.recipient)
+    except (httpx.HTTPError, ValueError, KeyError, InvalidSignature, ParseError):
+        with engine.begin() as db:
+            finish(db, job, now, False)
+        return
+    with engine.begin() as db:
+        finish(db, job, now, True)
+        db.execute(text("INSERT INTO receipts VALUES (:i,:c,:r,:b)"),
+                   dict(i=job.issuer, c=job.cid, r=job.recipient, b=receipt.model_dump_json()))
+
+
+def summary(n):
+    with engine.begin() as db:
+        rows = db.execute(text("""SELECT recipient, r.body FROM outbox o LEFT JOIN receipts r
+            ON o.issuer=r.issuer AND o.cid=r.cid AND o.recipient=r.responder
+            WHERE o.cid=:c AND o.issuer=:i"""), dict(i=n.issuer, c=n.case)).all()
+    return {row.recipient: Receipt.model_validate_json(row.body).status if row.body else "unreachable"
+            for row in rows}
+
+
+@app.post("/message:send")
+def incoming(data: dict, request: Request, response: Response):
+    if any(request.headers.get(k) != v for k,v in HEADERS.items()):
+        raise HTTPException(400, "extension required")
+    try:
+        route = unpack(data, Route)
+        peer = route.path[-1].sender
+        if org not in children[peer]:
+            raise ValueError("peer")
+        with engine.begin() as db:
+            fresh = receive(db, route, subject, keys, int(time.time()), peer, org, children[org], key)
+    except (InvalidSignature, ValueError, KeyError, IndexError, TypeError, ParseError):
+        raise HTTPException(403, "invalid notice") from None
+    if fresh:
+        deliver()
+    n = route.notice
+    statuses = summary(n)
+    # Until business verification is available, never clear a case automatically.
+    status = "unreachable" if "unreachable" in statuses.values() else "needs_human"
+    result = Receipt(case=n.case, artifact=n.artifact, responder=org, recipient=peer,
+                     revision=1, status=status, evidence=digest([n.case, org, statuses])).sign(key)
+    response.headers.update(HEADERS)
+    return pack(result, True)
+
+
+@app.post("/synthetic/start")
+def start():
+    if org != "supplier":
+        raise HTTPException(403)
+    now = int(time.time())
+    n = Notice(**subject.model_dump(), case=digest(uuid4().hex), reason="temperature correction",
+               replacement=digest({"maxC": 85}), created=now, expires=now+600).sign(key)
+    route = Route(notice=n, path=()).forward("plant", key)
+    with engine.begin() as db:
+        args = dict(i=org, c=n.case, h=digest(n.model_dump()), b=route.model_dump_json(), t=now)
+        db.execute(text("INSERT INTO inbox VALUES (:i,:c,:h)"), args)
+        db.execute(text("""INSERT INTO outbox(issuer,cid,recipient,body,due)
+                        VALUES (:i,:c,'plant',:b,:t)"""), args)
+        audit(db, {"issued": n.case})
+    deliver()
+    statuses = summary(n)
+    return {"case": n.case, "branches": statuses,
+            "resolved": resolved("recomputed", children[org], statuses)}

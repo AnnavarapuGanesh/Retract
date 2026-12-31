@@ -15,3 +15,10 @@ Use uv 0.13.8 to refresh the hash-checked Linux dependency export after changing
     uv export --locked --no-emit-project --output-file requirements.txt
 
 See [progress](PROGRESS.md), [design](docs/ARCHITECTURE.md) and [release criteria](docs/ACCEPTANCE.md).
+
+## Internal A2A test
+
+    docker compose -p retract-wire -f compose.wire.yaml run --build --rm probe
+    docker compose -p retract-wire -f compose.wire.yaml down
+
+Private test networks only. Keys persist in project volumes. Databases are disposable. The local test entry point is unauthenticated and must not be published.

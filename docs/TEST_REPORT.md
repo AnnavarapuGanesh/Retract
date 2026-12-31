@@ -4,3 +4,4 @@
 - test_delivery.py covers transactional rollback, replay suppression, conflicting payloads, reconnect after lease loss, retries, dead-letter state, successful acknowledgement, chain integrity and rejection of audit edits. Expected database errors on three mutation attempts.
 - Windows host collection failed under Application Control. Docker run passed without host policy changes.
 - Service boundaries, impact analysis, hosted model, security, UI, performance, accessibility, backup and release gates remain unverified.
+A2A integration - the Compose probe passed. All three Agent Cards required recall v1, missing extension requests returned 400, Logistics received a valid POST (200) and Supplier reported plant needs_human and resolved false. Core rerun 10 passed in 3.16 seconds. This verifies the thin path only.

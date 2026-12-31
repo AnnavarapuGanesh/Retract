@@ -9,3 +9,5 @@ Done - checked A2A extensions, MCP revision and both Python SDKs. Wrote PRD, arc
 Done - locked Python dependencies, implemented signed records and tests. Host Windows Application Control blocked coverage launcher and Hypothesis native module during collection. No tests passed yet. Next - validate in Linux Docker without changing Windows policy. PostgreSQL image pull in progress.
 Done - added initial Alembic migration, leased transactional outbox, inbox deduplication and chained audit. Next - run Compose gate in Linux and examine results. Test DB uses ephemeral storage and local disposable credentials.
 Phase 2 - three services. Protocol core passed 10 tests with PostgreSQL 16 in Docker. See docs/TEST_REPORT.md. Next - signed A2A thin path.
+Done - added SDK message codec, Agent Cards, isolated service networks and one-shot key enrolment. Next - run wire probe and regression suite. Business decisions intentionally pending review until workflow verification exists.
+Done - A2A probe passed and core rerun green. Next - isolation and offline restart checks before MCP. Service test roles still database owners and recovery currently conservative.
