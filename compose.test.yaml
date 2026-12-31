@@ -16,4 +16,5 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["sh","-ec","python -m alembic upgrade head && python -m coverage run --branch -m pytest -q && python -m coverage report -m protocol.py delivery.py"]
+    command: ["sh","-ec","python -m alembic upgrade head && python -m coverage run --branch -m pytest -q && python -m coverage report -m protocol.py delivery.py impact.py"]
+

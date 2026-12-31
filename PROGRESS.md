@@ -22,3 +22,4 @@ Recovery gate - 15 tests passed after correcting synthetic fixture; added unknow
 UI - ten views implemented. Strict build, ESLint, Vitest and browser checks passed at four widths. Fixed axe list structure and low-contrast controls. Next - authenticated internal roles and hardening. Lab data follows experiments.
 Security - separate enrollment tokens, migration jobs and runtime roles. Verified initial probe under restricted roles. Next - reviewer gate, cross-session and CSRF regression.
 Security gate - signed probe, reviewer role, decline, session isolation, CSRF, schema and browser regressions passed. npm audit and pip-audit clean. Next - impact experiments and ablations.
+Experiment implementation frozen for first held-out run. Development fixtures passed. Hidden oracle, attack, independent support, distractor and instability tests. Next - held-out results.
