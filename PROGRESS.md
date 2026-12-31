@@ -5,3 +5,4 @@ Next - prior art and standards, design documents, then gated protocol core, thre
 Blockers - none identified. Deployment not authorised.
 Decisions - initialise a local repository. See docs/DECISIONS.md.
 Done - prior art screen documented. User informed of Retcon and MemTX overlap. Next - standards review.
+Done - checked A2A extensions, MCP revision and both Python SDKs. Wrote PRD, architecture, protocol, threat model, evaluation and acceptance. Phase 1 - protocol core. Next - signed envelopes and PostgreSQL delivery tests. Blocker for hosted validation only - no provider credentials or spending authorisation.
