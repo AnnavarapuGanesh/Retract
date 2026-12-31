@@ -14,6 +14,7 @@ from google.protobuf.json_format import ParseError
 from sqlalchemy import create_engine, text
 from delivery import claim, finish, receive, audit
 from protocol import Artifact, Notice, Route, Receipt, digest, resolved
+from workflow import replay
 from wire import card, pack, unpack, HEADERS, EXT
 
 org = os.environ["ORG"]
@@ -108,6 +109,7 @@ def incoming(data: dict, request: Request, response: Response):
             fresh = receive(db, route, subject, keys, int(time.time()), peer, org, children[org], key)
     except (InvalidSignature, ValueError, KeyError, IndexError, TypeError, ParseError):
         raise HTTPException(403, "invalid notice") from None
+    result_state = replay(engine, route.notice.case, org, route.notice.replacement)
     if fresh:
         deliver()
     n = route.notice
@@ -115,7 +117,7 @@ def incoming(data: dict, request: Request, response: Response):
     # Until business verification is available, never clear a case automatically.
     status = "unreachable" if "unreachable" in statuses.values() else "needs_human"
     result = Receipt(case=n.case, artifact=n.artifact, responder=org, recipient=peer,
-                     revision=1 if status == "unreachable" else 2, status=status, evidence=digest([n.case, org, statuses])).sign(key)
+                     revision=1 if status == "unreachable" else 2, status=status, evidence=digest([n.case, org, statuses, result_state["verified"]])).sign(key)
     response.headers.update(HEADERS)
     return pack(result, True)
 
@@ -127,6 +129,7 @@ def start():
     now = int(time.time())
     n = Notice(**subject.model_dump(), case=digest(uuid4().hex), reason="temperature correction",
                replacement=digest({"maxC": 85}), created=now, expires=now+600).sign(key)
+    replay(engine, n.case, org, n.replacement)
     route = Route(notice=n, path=()).forward("plant", key)
     with engine.begin() as db:
         args = dict(i=org, c=n.case, h=digest(n.model_dump()), b=route.model_dump_json(), t=now)
@@ -138,4 +141,5 @@ def start():
     statuses = summary(n)
     return {"case": n.case, "branches": statuses,
             "resolved": resolved("recomputed", children[org], statuses)}
+
 
