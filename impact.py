@@ -1,7 +1,8 @@
 """Only observations cross the evaluator boundary."""
+
 from dataclasses import dataclass
 
-STRATEGIES = ("S0","S1","S2","S3","S4","S4-no-verifier","S4-no-fields")
+STRATEGIES = ("S0", "S1", "S2", "S3", "S4", "S4-no-verifier", "S4-no-fields")
 
 
 @dataclass(frozen=True)

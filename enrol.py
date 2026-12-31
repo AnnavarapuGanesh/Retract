@@ -1,5 +1,7 @@
 """One-shot enrolment for an isolated synthetic test network."""
+
 from pathlib import Path
+
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 for org in ("supplier", "plant", "logistics"):
@@ -10,7 +12,12 @@ for org in ("supplier", "plant", "logistics"):
     key = Ed25519PrivateKey.from_private_bytes(path.read_bytes())
     (Path("/public") / org).write_bytes(key.public_key().public_bytes_raw())
     import secrets
-    for target in (path.parent / "password", path.parent / "token", Path("/admin") / org / "password"):
+
+    for target in (
+        path.parent / "password",
+        path.parent / "token",
+        Path("/admin") / org / "password",
+    ):
         if not target.exists():
             target.write_text(secrets.token_hex(32))
     (Path("/control") / org).write_text((path.parent / "token").read_text())

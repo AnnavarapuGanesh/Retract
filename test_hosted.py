@@ -1,17 +1,32 @@
 import pytest
-from hosted import HostedPlanner
+
 import hosted
+from hosted import HostedPlanner
 
 
 def test_hosted_contract_without_network(monkeypatch):
-    calls = []
+    calls: list[str] = []
+
     class Mock:
         def raise_for_status(self):
             return self
+
         def json(self):
-            return {"status":"completed", "usage":{"total_tokens": 42},
-                    "output":[{"type":"message","content":[{"type":"output_text",
-                        "text":'{"proposal":"cancel_draft"}'}]}]}
+            return {
+                "status": "completed",
+                "usage": {"total_tokens": 42},
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": '{"proposal":"cancel_draft"}',
+                            }
+                        ],
+                    }
+                ],
+            }
 
     def post(url, **kw):
         assert url == "https://api.openai.com/v1/responses"

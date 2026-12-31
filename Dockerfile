@@ -3,3 +3,4 @@ WORKDIR /app
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip python -m pip install --require-hashes -r requirements.txt
 COPY . .
+RUN chmod 644 *.py migrations/*.py migrations/versions/*.py

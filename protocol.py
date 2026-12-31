@@ -1,18 +1,27 @@
 """Immutable, domain-separated v1 wire records."""
+
 import json
 from hashlib import sha256
 from typing import Annotated, Literal
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
 Org = Literal["supplier", "plant", "logistics"]
 Digest = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
-Status = Literal["unaffected", "recomputed", "compensated", "needs_human", "failed", "unreachable"]
+Status = Literal[
+    "unaffected", "recomputed", "compensated", "needs_human", "failed", "unreachable"
+]
 CLOSED = {"unaffected", "recomputed", "compensated"}
 
 
 def canonical(value):
-    return json.dumps(value, ensure_ascii=True, separators=(",", ":"), sort_keys=True, allow_nan=False).encode()
+    return json.dumps(
+        value, ensure_ascii=True, separators=(",", ":"), sort_keys=True, allow_nan=False
+    ).encode()
 
 
 def digest(value):
@@ -52,8 +61,11 @@ class Signed(Record):
     signature: str = Field(default="", pattern="^([0-9a-f]{128})?$")
 
     def payload(self):
-        return b"retract/v1/" + type(self).__name__.encode() + b"|" + canonical(
-            self.model_dump(mode="json", exclude={"signature"})
+        return (
+            b"retract/v1/"
+            + type(self).__name__.encode()
+            + b"|"
+            + canonical(self.model_dump(mode="json", exclude={"signature"}))
         )
 
     def sign(self, key: Ed25519PrivateKey):
@@ -92,7 +104,9 @@ class Route(Record):
         visited = [self.notice.issuer] + [h.recipient for h in self.path]
         if recipient in visited:
             raise ValueError("cycle")
-        hop = Hop(parent=digest(self.model_dump()), sender=visited[-1], recipient=recipient)
+        hop = Hop(
+            parent=digest(self.model_dump()), sender=visited[-1], recipient=recipient
+        )
         return Route(notice=self.notice, path=self.path + (hop.sign(key),))
 
     def check(self, subject, keys, now, peer, local):
@@ -100,7 +114,11 @@ class Route(Record):
         prefix = Route(notice=self.notice, path=())
         visited = [self.notice.issuer]
         for hop in self.path:
-            if hop.sender != visited[-1] or hop.parent != digest(prefix.model_dump()) or hop.recipient in visited:
+            if (
+                hop.sender != visited[-1]
+                or hop.parent != digest(prefix.model_dump())
+                or hop.recipient in visited
+            ):
                 raise ValueError("invalid path")
             hop.verify(keys[hop.sender])
             visited.append(hop.recipient)
@@ -120,15 +138,20 @@ class Receipt(Signed):
 
     def check(self, notice, keys, peer, local, previous=0):
         if (self.case, self.artifact, self.responder, self.recipient) != (
-            notice.case, notice.artifact, peer, local
+            notice.case,
+            notice.artifact,
+            peer,
+            local,
         ) or self.revision <= previous:
             raise ValueError("invalid receipt binding")
         self.verify(keys[peer])
 
 
 def resolved(local, expected, verified):
-    return local in CLOSED and set(verified) == set(expected) and all(
-        status in CLOSED for status in verified.values()
+    return (
+        local in CLOSED
+        and set(verified) == set(expected)
+        and all(status in CLOSED for status in verified.values())
     )
 
 
@@ -136,4 +159,3 @@ def classify(changed: bool | None) -> Status:
     if changed is None:
         return "needs_human"
     return "needs_human" if changed else "unaffected"
-

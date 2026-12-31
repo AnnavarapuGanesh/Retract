@@ -1,0 +1,48 @@
+name: Verify replay
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: 24.15.0
+      - name: Build console
+        working-directory: web
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run lint
+          npm test
+          npm run build
+      - name: Test on PostgreSQL
+        run: |
+          docker compose -p retract-core -f compose.test.yaml run --build --rm test
+          docker run --rm retract-core-test ruff check .
+          docker run --rm retract-core-test mypy --check-untyped-defs --explicit-package-bases .
+          docker run --rm retract-core-test python -m pip_audit
+          docker run --rm --network none -v "$PWD:/scan:ro" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --redact /scan
+          docker run --rm --network none -v "$PWD/results:/app/results" -v "$PWD/web/public:/app/web/public" retract-core-test python experiments.py
+          git diff --exit-code results web/public
+      - name: Exercise replay
+        run: |
+          docker compose -p retract up --build -d console
+          docker compose -p retract run --no-deps --rm probe
+          for org in supplier plant logistics; do
+            docker compose -p retract exec -T "$org-db" sh -e < restore-check.sh
+          done
+          cd web
+          node security.mjs
+          node check.mjs
+      - name: Stop disposable services
+        if: always()
+        run: |
+          docker compose -p retract down
+          docker compose -p retract-core -f compose.test.yaml down

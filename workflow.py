@@ -1,14 +1,17 @@
 """Local evidence capture and replay. No external actions."""
+
 import asyncio
 import secrets
 from typing import Literal, Protocol, TypedDict
-from langgraph.graph import StateGraph, START, END
+
 from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.graph import END, START, StateGraph
 from mcp import Client
 from mcp.server import MCPServer
 from sqlalchemy import text
-from protocol import Record, digest, InputRead
+
 from delivery import audit
+from protocol import InputRead, Record, digest
 
 
 class Reading(Record):
@@ -23,7 +26,11 @@ class Planner(Protocol):
     def propose(self, org: str, changed: bool | None, memory: list[str]) -> Plan: ...
 
 
-POLICY = {"supplier": "revise", "plant": "cancel_draft", "logistics": "review_dispatch"}
+POLICY: dict[str, Literal["revise", "cancel_draft", "review_dispatch"]] = {
+    "supplier": "revise",
+    "plant": "cancel_draft",
+    "logistics": "review_dispatch",
+}
 
 
 class Replay:
@@ -64,8 +71,12 @@ async def read_rating(engine, case, role):
         if result.is_error:
             raise ValueError("read failed")
         reading = Reading.model_validate(result.structured_content)
-    record = InputRead(issuer="supplier", artifact=digest({"maxC": reading.value}),
-                       operation=digest([case, "thermal"]), field="maxC")
+    record = InputRead(
+        issuer="supplier",
+        artifact=digest({"maxC": reading.value}),
+        operation=digest([case, "thermal"]),
+        field="maxC",
+    )
     with engine.begin() as db:
         audit(db, {"read": record.model_dump(), "case": case})
     return reading.value
@@ -83,25 +94,40 @@ def graph(engine, saver, planner: Planner):
 
     def plan(s):
         with engine.connect() as db:
-            memory = list(db.scalars(text("SELECT correction FROM memory ORDER BY id DESC LIMIT 5")))
+            memory = list(
+                db.scalars(
+                    text("SELECT correction FROM memory ORDER BY id DESC LIMIT 5")
+                )
+            )
         proposal = planner.propose(s["org"], s["changed"], memory)
         return Plan.model_validate(proposal).model_dump()
 
     def verify(s):
-        valid = (s["before"] == 125 and s["corrected"] == 85 and
-                 s["approved"] and s["changed"] is True and s["proposal"] == POLICY[s["org"]])
+        valid = (
+            s["before"] == 125
+            and s["corrected"] == 85
+            and s["approved"]
+            and s["changed"] is True
+            and s["proposal"] == POLICY[s["org"]]
+        )
         return {"verified": valid}
 
     def coordinate(s):
-        return {"disposition": "pending_recovery" if s["verified"] and s["org"] != "logistics"
-                else "needs_human"}
+        return {
+            "disposition": "pending_recovery"
+            if s["verified"] and s["org"] != "logistics"
+            else "needs_human"
+        }
 
     def instrument(name, fn):
         def run(state):
             result = fn(state)
             with engine.begin() as db:
-                audit(db, {"case": state["case"], "role": name, "result": digest(result)})
+                audit(
+                    db, {"case": state["case"], "role": name, "result": digest(result)}
+                )
             return result
+
         return run
 
     builder = StateGraph(State)

@@ -24,3 +24,4 @@ Security - separate enrollment tokens, migration jobs and runtime roles. Verifie
 Security gate - signed probe, reviewer role, decline, session isolation, CSRF, schema and browser regressions passed. npm audit and pip-audit clean. Next - impact experiments and ablations.
 Experiment implementation frozen for first held-out run. Development fixtures passed. Hidden oracle, attack, independent support, distractor and instability tests. Next - held-out results.
 Experiments - raw, table, chart and replay report generated twice with identical hashes. 17 tests passed via compose run, 100 percent branch coverage protocol, delivery and impact. Next - hardening, load, backup, documentation and local release.
+Hardening - corrected outbox concurrency, verified k6 retry at 304.17 ms p95, Lighthouse 100/100, backups restored in three separate databases, Gitleaks clean through 14 commits. Validation of final release in progress.

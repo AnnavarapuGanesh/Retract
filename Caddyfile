@@ -1,0 +1,14 @@
+# Future HTTPS edge. Validate offline with a reserved test name.
+{$RETRACT_HOST} {
+    encode gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+        -Server
+    }
+    request_body {
+        max_size 8KB
+    }
+    reverse_proxy 127.0.0.1:8787
+}

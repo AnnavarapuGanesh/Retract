@@ -1,11 +1,13 @@
 """Only the migration job receives the owner credential."""
+
 import os
 from pathlib import Path
+
 import psycopg
-from psycopg import sql
 from alembic import command
 from alembic.config import Config
 from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg import sql
 
 org = os.environ["ORG"]
 secret = Path("/admin/password").read_text()
@@ -16,8 +18,11 @@ with PostgresSaver.from_conn_string(url) as saver:
     saver.setup()
 with psycopg.connect(url) as db:
     if not db.execute("SELECT 1 FROM pg_roles WHERE rolname='agent'").fetchone():
-        db.execute(sql.SQL("CREATE ROLE agent LOGIN PASSWORD {}").format(
-            sql.Literal(Path("/identity/password").read_text())))
+        db.execute(
+            sql.SQL("CREATE ROLE agent LOGIN PASSWORD {}").format(
+                sql.Literal(Path("/identity/password").read_text())
+            )
+        )
     db.execute("""
         REVOKE CREATE ON SCHEMA public FROM PUBLIC;
         GRANT USAGE ON SCHEMA public TO agent;
