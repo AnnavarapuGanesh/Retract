@@ -42,13 +42,13 @@ def receive(db, route, subject, keys, now, peer, local, targets, key):
     return True
 
 
-def claim(db, now):
+def claim(db, now, retry=False):
     return db.execute(text("""
         UPDATE outbox SET state='leased', due=:now+30, attempts=attempts+1
         WHERE id=(SELECT id FROM outbox WHERE state IN ('ready','leased') AND due<=:now
-                  ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
+                  AND (NOT :retry OR attempts>0 OR due<=:now-2) ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING *
-    """), {"now": now}).first()
+    """), {"now": now, "retry": retry}).first()
 
 
 def finish(db, job, now, acknowledged):
@@ -62,3 +62,4 @@ def finish(db, job, now, acknowledged):
         raise ValueError("stale lease")
     audit(db, {"delivery": job.id, "attempt": job.attempts, "state": state})
     return state
+

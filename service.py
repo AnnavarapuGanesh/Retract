@@ -1,4 +1,7 @@
 """Internal, synthetic A2A vertical slice."""
+import logging
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 import os
 import time
 from pathlib import Path
@@ -19,7 +22,29 @@ key = Ed25519PrivateKey.from_private_bytes(Path("/identity/private").read_bytes(
 keys = {p.name: Ed25519PublicKey.from_public_bytes(p.read_bytes()) for p in Path("/public").iterdir()}
 subject = Artifact(issuer="supplier", artifact=digest({"maxC": 125}))
 children = {"supplier": ["plant"], "plant": ["logistics"], "logistics": ["supplier"]}
-app = FastAPI(docs_url=None, redoc_url=None)
+
+
+def retry_worker(stop):
+    while not stop.wait(1):
+        try:
+            deliver(retry=True)
+        except Exception:
+            logging.exception("outbox worker error")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    stop = Event()
+    worker = Thread(target=retry_worker, args=(stop,), daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=10)
+
+
+app = FastAPI(docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
 @app.get("/.well-known/agent-card.json")
@@ -40,10 +65,10 @@ def send(route, target):
     return result
 
 
-def deliver():
+def deliver(retry=False):
     now = int(time.time())
     with engine.begin() as db:
-        job = claim(db, now)
+        job = claim(db, now, retry)
     if job is None:
         return
     try:
@@ -53,6 +78,9 @@ def deliver():
             finish(db, job, now, False)
         return
     with engine.begin() as db:
+        if receipt.status == "unreachable":
+            finish(db, job, now, False)
+            return
         finish(db, job, now, True)
         db.execute(text("INSERT INTO receipts VALUES (:i,:c,:r,:b)"),
                    dict(i=job.issuer, c=job.cid, r=job.recipient, b=receipt.model_dump_json()))
@@ -87,7 +115,7 @@ def incoming(data: dict, request: Request, response: Response):
     # Until business verification is available, never clear a case automatically.
     status = "unreachable" if "unreachable" in statuses.values() else "needs_human"
     result = Receipt(case=n.case, artifact=n.artifact, responder=org, recipient=peer,
-                     revision=1, status=status, evidence=digest([n.case, org, statuses])).sign(key)
+                     revision=1 if status == "unreachable" else 2, status=status, evidence=digest([n.case, org, statuses])).sign(key)
     response.headers.update(HEADERS)
     return pack(result, True)
 
@@ -110,3 +138,4 @@ def start():
     statuses = summary(n)
     return {"case": n.case, "branches": statuses,
             "resolved": resolved("recomputed", children[org], statuses)}
+

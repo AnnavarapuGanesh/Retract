@@ -5,3 +5,4 @@
 - Windows host collection failed under Application Control. Docker run passed without host policy changes.
 - Service boundaries, impact analysis, hosted model, security, UI, performance, accessibility, backup and release gates remain unverified.
 A2A integration - the Compose probe passed. All three Agent Cards required recall v1, missing extension requests returned 400, Logistics received a valid POST (200) and Supplier reported plant needs_human and resolved false. Core rerun 10 passed in 3.16 seconds. This verifies the thin path only.
+Failure injection - stopped Logistics, observed unreachable with resolved false, restarted Plant, started Logistics. Case prefix 0395ab reached done on supplier attempt 3 and plant attempt 2 with needs_human at both and one Logistics inbox row. All three services connected to their own DB and failed to resolve peer database names. This checks network names only.

@@ -11,3 +11,4 @@ Done - added initial Alembic migration, leased transactional outbox, inbox dedup
 Phase 2 - three services. Protocol core passed 10 tests with PostgreSQL 16 in Docker. See docs/TEST_REPORT.md. Next - signed A2A thin path.
 Done - added SDK message codec, Agent Cards, isolated service networks and one-shot key enrolment. Next - run wire probe and regression suite. Business decisions intentionally pending review until workflow verification exists.
 Done - A2A probe passed and core rerun green. Next - isolation and offline restart checks before MCP. Service test roles still database owners and recovery currently conservative.
+Done - verified service isolation by DNS, outage and restart recovery. Next - MCP proxy and persistent agent checkpoints.
