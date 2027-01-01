@@ -188,27 +188,42 @@ def incoming(data: dict, request: Request, response: Response):
     if fresh and org != "logistics":
         deliver(case=route.notice.case)
     n = route.notice
-    statuses = {} if org == "logistics" else summary(n)
-    if not fresh and org == "plant" and statuses.get("logistics") == "needs_human":
+    if not fresh and org == "plant" and summary(n).get("logistics") == "needs_human":
         refresh(n.case)
-        statuses = summary(n)
-    status: Status = (
-        "unreachable" if "unreachable" in statuses.values() else "needs_human"
-    )
-    if resolved(
-        local["outcome"], [] if org == "logistics" else children[org], statuses
-    ):
+    # A declined credit is a new decision even though it remains needs_human.
+    # Bind the aggregate to the signed child evidence, never its private rows.
+    with engine.begin() as db:
+        children_signed = [
+            Receipt.model_validate_json(body)
+            for body in db.scalars(
+                text("SELECT body FROM receipts WHERE cid=:c ORDER BY responder"),
+                {"c": n.case},
+            )
+        ]
+    expected = [] if org == "logistics" else children[org]
+    statuses = {r.responder: r.status for r in children_signed}
+    status: Status = "unreachable" if set(statuses) != set(expected) else "needs_human"
+    if resolved(local["outcome"], expected, statuses):
         status = local["outcome"]
+    revision = max([1 + local["revision"]] + [r.revision for r in children_signed])
     result = Receipt(
         case=n.case,
         artifact=n.artifact,
         responder=org,
         recipient=peer,
-        revision=1
-        if status == "unreachable"
-        else (2 if status == "needs_human" else 3),
+        revision=1 if status == "unreachable" else revision,
         status=status,
-        evidence=digest([n.case, org, statuses, result_state["verified"]]),
+        evidence=digest(
+            [
+                n.case,
+                org,
+                statuses,
+                local["plan"],
+                local["revision"],
+                local["state"],
+                [r.signature for r in children_signed],
+            ]
+        ),
     ).sign(key)
     response.headers["x-retract-duplicate"] = str(not fresh).lower()
     response.headers.update(HEADERS)
@@ -245,7 +260,7 @@ def start():
             args,
         )
         recover(db, n, org, original)
-        audit(db, {"issued": n.case})
+        audit(db, {"case": n.case, "issued": n.case})
     deliver(case=n.case)
     statuses = summary(n)
     return {
@@ -273,7 +288,15 @@ def refresh(case):
                 text("UPDATE receipts SET body=:b WHERE cid=:c AND responder=:r"),
                 {"b": receipt.model_dump_json(), "c": case, "r": target},
             )
-            audit(db, {"case": case, "receipt": digest(receipt.model_dump())})
+            audit(
+                db,
+                {
+                    "case": case,
+                    "receipt": digest(receipt.model_dump()),
+                    "revision": receipt.revision,
+                    "status": receipt.status,
+                },
+            )
 
 
 @app.get("/synthetic/{case}")

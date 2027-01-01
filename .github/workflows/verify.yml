@@ -40,6 +40,7 @@ jobs:
           done
           cd web
           node security.mjs
+          node rejection.mjs
           node check.mjs
       - name: Stop disposable services
         if: always()

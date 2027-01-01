@@ -126,14 +126,36 @@ function App() {
   const i = s?.incident,
     pending = i?.rows[2].state.credit === "pending";
   useEffect(() => {
-    fetch("/api/session")
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then(set)
-      .catch(() => fail("Console offline. Reload to reconnect."));
-  }, []);
+    let active = true;
+    function sync() {
+      if (busy) return;
+      fetch("/api/session")
+        .then((r) => {
+          if (!r.ok) throw Error();
+          return r.json();
+        })
+        .then((latest: Session) => {
+          if (!active) return;
+          if (i && latest.incident?.id !== i.id) {
+            enter("");
+            go(latest.incident ? 0 : -1);
+            fail(
+              "The session changed. Check the current case before continuing.",
+            );
+          }
+          set(latest);
+        })
+        .catch(() => {
+          if (active) fail("Console offline. Reload to reconnect.");
+        });
+    }
+    if (!s) sync();
+    window.addEventListener("focus", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", sync);
+    };
+  }, [s, busy]);
   useEffect(() => {
     if (playing) {
       const t = setTimeout(() => {
@@ -171,24 +193,34 @@ function App() {
           plan: i?.rows[2].plan ?? "",
         }),
       });
-      if (!r.ok)
+      if (!r.ok) {
+        const { detail } = await r.json().catch(() => ({}));
+        if (r.status === 429)
+          throw Error("Too many requests. Wait one minute.");
         throw Error(
-          r.status === 403
-            ? "Check the demo reviewer passcode."
-            : r.status === 429
-              ? "Too many requests. Wait one minute."
-              : r.status === 409
-                ? "This action is no longer available. Refresh the case."
-                : "Could not complete the request. Check service availability or reset an expired case.",
+          typeof detail === "string"
+            ? detail
+            : "Could not confirm the change. Reload to check the active case.",
         );
-      set(await r.json());
+      }
+      const next: Session = await r.json();
+      if (
+        action === "decline" &&
+        (next.incident?.id !== i?.id ||
+          next.incident?.rows[2].state.credit !== "declined" ||
+          next.incident.closed)
+      ) {
+        throw Error("Decline not confirmed. Reload to check this case.");
+      }
+      set(next);
       enter("");
-      if (action === "start") {
+      if (action === "start" || action === "restart") {
         open(1);
         animate();
       }
       if (action === "reset") open(-1);
     } catch (e) {
+      window.scrollTo(0, 0);
       fail(e instanceof Error ? e.message : "Connection failed");
     } finally {
       wait(false);
@@ -419,7 +451,12 @@ function App() {
                       <button onClick={() => act("refresh")} disabled={busy}>
                         <RefreshCw size={15} />
                         Refresh
-                      </button>
+                      </button>{" "}
+                      {!pending && (
+                        <button disabled={busy} onClick={() => act("restart")}>
+                          Start new recall
+                        </button>
+                      )}
                     </div>
                   </>
                 )}
@@ -461,7 +498,9 @@ function App() {
                       </details>
                       {r.receipts.map((a) => (
                         <details key={a.signature}>
-                          <summary>Signed receipt · {a.status}</summary>
+                          <summary>
+                            Signed receipt · {a.status} · revision {a.revision}
+                          </summary>
                           <pre>{JSON.stringify(a, null, 2)}</pre>
                         </details>
                       ))}
@@ -476,8 +515,11 @@ function App() {
                         : "Credit " + i.rows[2].state.credit}
                     </h2>
                     <p>
-                      Dispatch is irreversible. This approval records a credit
-                      in the simulation only. Declining leaves the case open.
+                      {pending
+                        ? "Dispatch is irreversible. This approval records a credit in the simulation only. Declining leaves the case open."
+                        : i.closed
+                          ? "This case is complete. Start a new recall from the Command centre to test a different decision."
+                          : "Decline recorded. The shipment remains dispatched and the case stays open for review."}
                     </p>
                     <code>Plan {i.rows[2].plan.slice(0, 16)}</code>
                     {pending && (

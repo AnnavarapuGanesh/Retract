@@ -32,7 +32,9 @@ orgs = ["supplier", "plant", "logistics"]
 
 class Command(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["start", "approve", "decline", "reset", "attack", "refresh"]
+    action: Literal[
+        "start", "restart", "approve", "decline", "reset", "attack", "refresh"
+    ]
     plan: str = ""
     passcode: str = ""
     attack: Literal["forged", "replayed", "injected"] = "forged"
@@ -57,7 +59,7 @@ async def protect(request, call_next):
             "X-Frame-Options": "DENY",
             "Referrer-Policy": "no-referrer",
             "Cache-Control": "no-store"
-            if request.url.path.startswith("/api")
+            if request.url.path.startswith("/api") or request.url.path == "/"
             else "public, max-age=300",
             "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
         }
@@ -170,13 +172,29 @@ def update(s):
 def command(request: Request, cmd: Command):
     _, s = session(request)
     if not secrets.compare_digest(request.headers.get("x-csrf", ""), s["csrf"]):
-        raise HTTPException(403)
+        raise HTTPException(403, "Session changed. Reload before continuing.")
     if not s["guard"].acquire(blocking=False):
         raise HTTPException(409)
     try:
+        print({"requested": cmd.action, "case": (s["case"] or "")[:10]}, flush=True)
+        if (
+            cmd.action in ("restart", "reset")
+            and s["snapshot"]
+            and cmd.plan != s["snapshot"]["rows"][2]["plan"]
+        ):
+            raise HTTPException(
+                409, "The active case changed. Reload before continuing."
+            )
         if cmd.action == "reset":
             s.update(case=None, snapshot=None, attacks=[], history=[])
-        elif cmd.action == "start":
+        elif cmd.action in ("start", "restart"):
+            if cmd.action == "start" and s["case"]:
+                raise HTTPException(409)
+            if cmd.action == "restart" and (
+                not s["snapshot"]
+                or s["snapshot"]["rows"][2]["state"]["credit"] == "pending"
+            ):
+                raise HTTPException(409)
             with lock:
                 now = time.monotonic()
                 while starts and starts[0] < now - 60:
@@ -184,10 +202,9 @@ def command(request: Request, cmd: Command):
                 if len(starts) >= 25:
                     raise HTTPException(429)
                 starts.append(now)
-            if s["case"]:
-                raise HTTPException(409)
-            s["case"] = peer("supplier", "start", {})["case"]
-            update(s)
+            new_case = {"case": peer("supplier", "start", {})["case"]}
+            update(new_case)
+            s.update(new_case, attacks=[])
         elif not s["case"]:
             raise HTTPException(409)
         elif cmd.action == "attack":
@@ -196,7 +213,9 @@ def command(request: Request, cmd: Command):
         else:
             if cmd.action in ("approve", "decline"):
                 if not secrets.compare_digest(cmd.passcode.encode(), b"review-85"):
-                    raise HTTPException(403, "Reviewer login required")
+                    raise HTTPException(
+                        403, "Check the demo reviewer passcode. No decision recorded."
+                    )
                 if not s["snapshot"] or cmd.plan != s["snapshot"]["rows"][2]["plan"]:
                     raise HTTPException(409)
                 peer(
@@ -208,9 +227,20 @@ def command(request: Request, cmd: Command):
                         "plan": cmd.plan,
                     },
                 )
-            peer("supplier", s["case"] + "/refresh", {})
-            update(s)
+            try:
+                peer("supplier", s["case"] + "/refresh", {})
+            finally:
+                update(s)
+        print({"completed": cmd.action, "case": (s["case"] or "")[:10]}, flush=True)
         return snapshot(s)
+    except httpx.HTTPStatusError as err:
+        if err.response.status_code == 409:
+            raise HTTPException(
+                409, "Review expired or already handled. Refresh the case."
+            ) from err
+        raise HTTPException(
+            503, "Receipt update failed. Refresh before retrying."
+        ) from err
     except httpx.HTTPError as err:
         print({"action": cmd.action, "error": type(err).__name__}, flush=True)
         raise HTTPException(503, "Peer unavailable or review expired") from err

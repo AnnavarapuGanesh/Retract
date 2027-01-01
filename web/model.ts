@@ -8,7 +8,12 @@ export type Row = {
     similar?: string;
     shipment?: string;
   };
-  receipts: { status: string; signature: string; evidence: string }[];
+  receipts: {
+    status: string;
+    signature: string;
+    revision: number;
+    evidence: string;
+  }[];
 };
 export type Incident = {
   closed: boolean;
